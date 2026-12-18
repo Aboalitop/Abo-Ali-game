@@ -59,7 +59,7 @@ h1,h2,h3{margin:0}
 .setup h2{font-size:1.6rem;margin:6px 0 4px}
 .sec{margin-top:22px}
 .sec h3{font-size:1rem;color:var(--mute);font-weight:600;margin-bottom:10px}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--soft);padding:5px;border-radius:14px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--soft);padding:5px;border-radius:14px}
 .seg button{font:inherit;font-weight:600;border:1px solid transparent;border-radius:10px;padding:11px;background:transparent;color:var(--mute);cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--card);color:var(--ink);border-color:var(--line)}
 .sides{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -112,6 +112,12 @@ h1,h2,h3{margin:0}
 .rc em{display:block;font-style:normal;font-weight:600;font-size:.95rem}
 .rc small{display:block;color:var(--mute);font-size:.82rem;line-height:1.4;margin-top:4px}
 .mvp{margin:4px 0 14px;color:var(--mute);font-size:.95rem}
+.code{font-size:3rem;font-weight:700;letter-spacing:.3em;direction:ltr;line-height:1.2;margin:2px 0 14px;padding-inline-start:.3em}
+#wait{margin:0 0 14px}
+.join{display:grid;grid-template-columns:1fr auto;gap:10px}
+.join input{font:inherit;font-size:1.3rem;text-align:center;letter-spacing:.3em;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);direction:ltr;min-width:0}
+.join input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.hint.err{color:var(--o);font-weight:600}
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important}
   .mk *,.grid path,.wline{stroke-dashoffset:0!important}
@@ -134,12 +140,20 @@ h1,h2,h3{margin:0}
       <div class="seg" id="modeSeg">
         <button type="button" data-m="ai" aria-pressed="true">ضد الجهاز</button>
         <button type="button" data-m="two" aria-pressed="false">لاعبان</button>
+        <button type="button" data-m="online" aria-pressed="false">أونلاين</button>
       </div>
     </div>
+    <div id="sideOpts"><div class="sec"><h3>اختر علامتك</h3><div class="sides" id="sides"></div></div></div>
     <div id="aiOpts">
-      <div class="sec"><h3>اختر علامتك</h3><div class="sides" id="sides"></div></div>
       <div class="sec"><h3>مستوى الخصم</h3><div class="levels" id="levels"></div><p class="hint" id="lvlDesc"></p></div>
     </div>
+    <div id="olOpts" hidden>
+      <div class="sec"><h3>انضم لغرفة صاحبك</h3>
+        <div class="join"><input id="codeIn" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="كود الغرفة" autocomplete="off"><button class="btn2" id="joinBtn" type="button">انضم</button></div>
+        <p class="hint">أو اضغط «إنشاء غرفة» وشارك الكود مع صاحبك، وعلامتك هي اللي اخترتها فوق.</p>
+      </div>
+    </div>
+    <p class="hint err" id="olMsg"></p>
     <button class="cta" id="go" data-done="جاهز…" type="button"><span>ابدأ المباراة</span></button>
   </section>
 
@@ -152,6 +166,8 @@ h1,h2,h3{margin:0}
       <div class="tile o" id="t3"><span id="l3"></span><b id="v3">0</b></div>
     </div>
     <div class="turn" aria-live="polite"><span class="chip" id="chip"></span><span id="tt"></span></div>
+    <div class="result" id="wait" hidden><b>شارك الكود مع صاحبك</b><div class="code" id="code"></div><div class="rb"><button class="btn2" id="shareBtn" type="button">مشاركة الرابط</button><button class="btn2 ghost" id="cancelBtn" type="button">إلغاء</button></div></div>
+    <p class="hint err" id="oppMsg" hidden></p>
     <div class="board" id="board">
       <svg class="grid" viewBox="0 0 300 300" aria-hidden="true"><path pathLength="1" d="M100 14V286"/><path pathLength="1" d="M200 14V286"/><path pathLength="1" d="M14 100H286"/><path pathLength="1" d="M14 200H286"/></svg>
       <div class="cells" id="cells"></div>
@@ -171,7 +187,7 @@ var NAMES=["سهل","متوسط","صعب","صعب جدًا","مستحيل"];
 var DESC=["مناسب للتسلية، الجهاز يلعب بلا خطة","خصم عادي، فرصك في الفوز عليه كبيرة","خصم قوي، يحتاج منك تركيزًا","خصم محترف، الفوز عليه صعب","خصم لا يُهزم، أفضل نتيجة ممكنة هي التعادل"];
 var P=[0,0.4,0.7,0.9,1];
 var $=function(i){return document.getElementById(i)};
-var mode="ai",me="X",level=2,b,turn,over,sc={X:0,O:0,D:0},cells=[],timer,tm2,hist=[];
+var mode="ai",me="X",level=2,b,turn,over,sc={X:0,O:0,D:0},cells=[],timer,tm2,hist=[],online={v:null,role:"",code:"",lastRound:0,shown:false};
 
 function other(p){return p==="X"?"O":"X"}
 function mark(p){
@@ -217,7 +233,13 @@ function drawLevels(){
 function sync(){
   [].forEach.call($("modeSeg").children,function(x){x.setAttribute("aria-pressed",x.getAttribute("data-m")===mode)});
   [].forEach.call($("sides").children,function(x){x.setAttribute("aria-pressed",x.getAttribute("data-s")===me)});
+  $("sideOpts").hidden=mode==="two";
   $("aiOpts").hidden=mode!=="ai";
+  $("olOpts").hidden=mode!=="online";
+  var sm=document.querySelectorAll("#sides small");
+  if(sm.length===2){sm[0].textContent="تبدأ أنت أولًا";sm[1].textContent=mode==="ai"?"الجهاز يبدأ أولًا":"صاحبك يبدأ أولًا"}
+  $("go").firstElementChild.textContent=mode==="online"?"إنشاء غرفة":"ابدأ المباراة";
+  $("olMsg").textContent="";
   drawLevels();
 }
 $("sides").innerHTML=[["X","تبدأ أنت أولًا"],["O","الجهاز يبدأ أولًا"]].map(function(s){
@@ -236,19 +258,19 @@ function render(w){
   for(var k=0;k<9;k++){
     var c=cells[k];
     if((c.dataset.m||"")!==b[k]){c.dataset.m=b[k];c.innerHTML=b[k]?mark(b[k]):""}
-    c.disabled=over||!!b[k]||(mode==="ai"&&turn!==me);
+    c.disabled=over||!!b[k]||(mode!=="two"&&turn!==me)||(mode==="online"&&!(online.v&&online.v.status==="playing"));
     c.className="cell"+(w&&w.l.indexOf(k)>-1?" w":"");
     c.setAttribute("aria-label","الخانة "+(k+1)+(b[k]?"، "+b[k]:""));
   }
-  var ai=mode==="ai",p1=ai?me:"X",p2=other(p1);
+  var ai=mode!=="two",p1=ai?me:"X",p2=other(p1);
   $("t1").className="tile "+p1.toLowerCase();$("t3").className="tile "+p2.toLowerCase();
-  $("l1").textContent=ai?"أنت":"اللاعب "+p1;$("l3").textContent=ai?"الجهاز":"اللاعب "+p2;
+  $("l1").textContent=ai?"أنت":"اللاعب "+p1;$("l3").textContent=mode==="ai"?"الجهاز":ai?"صاحبك":"اللاعب "+p2;
   $("v1").textContent=sc[p1];$("vd").textContent=sc.D;$("v3").textContent=sc[p2];
   var chip=$("chip");
   if(over){chip.hidden=true;$("tt").textContent="انتهت الجولة"}
   else{
     chip.hidden=false;chip.textContent=turn;chip.className="chip "+turn.toLowerCase();
-    $("tt").textContent=ai?(turn===me?"دورك":"الجهاز يفكر…"):"دور اللاعب "+turn;
+    $("tt").textContent=ai?(turn===me?"دورك":(mode==="ai"?"الجهاز يفكر…":"دور صاحبك")):"دور اللاعب "+turn;
   }
 }
 function msgFor(w){
@@ -279,6 +301,7 @@ function aiTurn(){
   timer=setTimeout(function(){place(aiMove())},600);
 }
 function play(k){
+  if(mode==="online"){if(!over&&!b[k]&&turn===me&&online.v&&online.v.status==="playing"&&window.OL)window.OL.move(k).catch(function(){});return}
   if(over||b[k]||(mode==="ai"&&turn!==me))return;
   place(k);
 }
@@ -324,7 +347,10 @@ function newRound(){
   $("lvlTag").textContent=mode==="ai"?"المستوى: "+NAMES[level-1]:"لاعبان";
   render(null);aiTurn();
 }
-function startGame(){sc={X:0,O:0,D:0};show("sGame");newRound()}
+function startGame(){
+  if(mode==="online")return createRoom();
+  sc={X:0,O:0,D:0};show("sGame");newRound();
+}
 
 for(var k=0;k<9;k++){
   var c=document.createElement("button");c.type="button";c.className="cell";
@@ -334,10 +360,165 @@ for(var k=0;k<9;k++){
 $("logo").innerHTML=mark("X")+mark("O");
 $("start").onclick=function(){press(this,function(){show("sSetup")})};
 $("go").onclick=function(){press(this,startGame)};
-$("again").onclick=newRound;
-$("toSetup").onclick=function(){clearTimeout(timer);clearTimeout(tm2);show("sSetup")};
+$("again").onclick=function(){if(mode==="online"){if(window.OL)window.OL.rematch().catch(function(){})}else newRound()};
+$("toSetup").onclick=function(){clearTimeout(timer);clearTimeout(tm2);if(mode==="online"&&window.OL)window.OL.leave().catch(function(){});$("wait").hidden=true;$("oppMsg").hidden=true;show("sSetup")};
 $("back").onclick=$("toSetup").onclick;
+$("cancelBtn").onclick=$("toSetup").onclick;
+
+var NOOL="تعذر تحميل خدمة الأونلاين. تأكد من الاتصال وحدّث الصفحة.";
+function errText(e){
+  var m=(e&&(e.code||e.message))||"";
+  if(m==="full")return "الغرفة ممتلئة.";
+  if(m==="none")return "ما لقينا غرفة بهذا الكود.";
+  if(/auth\//.test(m))return "تسجيل الدخول المجهول غير مفعّل في Firebase، أو المفتاح غير صحيح.";
+  if(/PERMISSION/i.test(m))return "قواعد قاعدة البيانات تمنع العملية. تأكد من لصق القواعد الجديدة ونشرها.";
+  return "تعذر الاتصال. جرّب مرة ثانية.";
+}
+function enterOnline(){
+  $("lvlTag").textContent="أونلاين";
+  $("result").hidden=true;$("wl").innerHTML="";$("board").classList.remove("won");
+  show("sGame");
+}
+async function createRoom(){
+  $("olMsg").textContent="";
+  if(!window.OL){$("olMsg").textContent=NOOL;return}
+  online.lastRound=0;online.shown=false;online.v=null;
+  try{await window.OL.create(me);enterOnline()}catch(e){$("olMsg").textContent=errText(e)}
+}
+async function joinRoom(){
+  var c=$("codeIn").value.trim();$("olMsg").textContent="";
+  if(!/^\d{4}$/.test(c)){$("olMsg").textContent="اكتب كود الغرفة (4 أرقام).";return}
+  if(!window.OL){$("olMsg").textContent=NOOL;return}
+  online.lastRound=0;online.shown=false;online.v=null;
+  try{await window.OL.join(c);enterOnline()}catch(e){$("olMsg").textContent=errText(e)}
+}
+function onRoom(v,sym,role,c){
+  if(mode!=="online")return;
+  if(!v){$("wait").hidden=true;show("sSetup");$("olMsg").textContent="الغرفة أُغلقت.";return}
+  online.v=v;online.role=role;online.code=c;
+  me=sym;turn=v.turn;
+  b=v.board.split("").map(function(x){return x==="-"?"":x});
+  var s=v.score||{};sc={X:s.X||0,O:s.O||0,D:s.D||0};
+  over=v.status==="over";
+  if(v.round!==online.lastRound){online.lastRound=v.round;online.shown=false;clearTimeout(tm2);$("wl").innerHTML="";$("board").classList.remove("won");$("result").hidden=true}
+  var w=(over&&v.winner&&v.winner!=="D")?winner(b):null;
+  render(w);
+  var waiting=v.status==="waiting";
+  $("wait").hidden=!waiting;$("code").textContent=c;
+  if(waiting)$("tt").textContent="بانتظار صاحبك…";
+  var opp=role==="host"?v.guestOn:v.hostOn,left=!waiting&&opp===false;
+  $("oppMsg").hidden=!left;$("oppMsg").textContent="صاحبك خرج من الغرفة.";
+  $("again").disabled=left;
+  if(over&&!online.shown){
+    online.shown=true;if(w)drawLine(w);
+    tm2=setTimeout(function(){
+      $("rt").textContent=!w?"تعادل":(w.p===me?"فزت! أحسنت":"فاز صاحبك، جرّب مرة ثانية");
+      $("rate").hidden=true;$("mvp").hidden=true;$("result").hidden=false;
+    },w?1000:550);
+  }
+}
+$("joinBtn").onclick=joinRoom;
+$("codeIn").oninput=function(){this.value=this.value.replace(/\D/g,"")};
+$("codeIn").onkeydown=function(e){if(e.key==="Enter")joinRoom()};
+$("shareBtn").onclick=function(){
+  var u=location.origin+location.pathname+"#"+online.code,t="تعال العب معي إكس أو! كود الغرفة: "+online.code;
+  if(navigator.share){navigator.share({title:"لعبة أبو علي",text:t,url:u}).catch(function(){})}
+  else if(navigator.clipboard){navigator.clipboard.writeText(u);this.textContent="تم النسخ"}
+};
 sync();
+var hm=location.hash.match(/^#(\d{4})$/);
+if(hm){mode="online";$("codeIn").value=hm[1];sync();show("sSetup")}
+</script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getDatabase,ref,onValue,runTransaction,onDisconnect} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+const cfg={
+  apiKey:"AIzaSyAiXR1egjpvHYXcEzCSnIOryLXfJ_VLtOU",
+  authDomain:"aboalixo.firebaseapp.com",
+  databaseURL:"https://aboalixo-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId:"aboalixo",
+  messagingSenderId:"457251728223",
+  appId:"1:457251728223:web:f3cd84d38f8302c66564ea"
+};
+const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
+const other=p=>p==="X"?"O":"X";
+let uid=null,code=null,role=null,sym=null,unsub=null;
+async function ensure(){
+  await auth.authStateReady();
+  if(!auth.currentUser)await signInAnonymously(auth);
+  uid=auth.currentUser.uid;
+}
+function attach(c,r){
+  code=c;role=r;
+  if(unsub)unsub();
+  unsub=onValue(ref(db,"rooms/"+c),s=>{
+    const v=s.val();
+    if(!v){window.onRoom(null);return}
+    sym=r==="host"?v.hostSym:other(v.hostSym);
+    window.onRoom(v,sym,r,c);
+  });
+  onDisconnect(ref(db,"rooms/"+c+"/"+(r==="host"?"hostOn":"guestOn"))).set(false);
+}
+window.OL={
+  async create(s){
+    await ensure();
+    for(let i=0;i<10;i++){
+      const c=String(1000+Math.floor(Math.random()*9000));
+      const res=await runTransaction(ref(db,"rooms/"+c),cur=>cur===null?{host:uid,hostSym:s,board:"---------",turn:"X",status:"waiting",winner:"",round:1,score:{X:0,O:0,D:0},hostOn:true,guestOn:false}:undefined);
+      if(res.committed&&res.snapshot.exists()){attach(c,"host");return c}
+    }
+    throw new Error("fail");
+  },
+  async join(c){
+    await ensure();
+    let r=null;
+    const res=await runTransaction(ref(db,"rooms/"+c),cur=>{
+      if(!cur)return cur;
+      if(cur.host===uid){r="host";cur.hostOn=true;return cur}
+      if(!cur.guest||cur.guest===uid){r="guest";cur.guest=uid;cur.guestOn=true;if(cur.status==="waiting")cur.status="playing";return cur}
+      return;
+    });
+    if(!res.snapshot.exists())throw new Error("none");
+    if(!res.committed||!r)throw new Error("full");
+    attach(c,r);
+  },
+  async move(k){
+    await runTransaction(ref(db,"rooms/"+code),cur=>{
+      if(!cur)return cur;
+      if(cur.status!=="playing"||cur.turn!==sym)return;
+      const bd=cur.board.split("");
+      if(bd[k]!=="-")return;
+      bd[k]=sym;
+      const arr=bd.map(x=>x==="-"?"":x),w=winner(arr);
+      cur.board=bd.join("");
+      cur.score=cur.score||{X:0,O:0,D:0};
+      if(w){cur.status="over";cur.winner=w.p;cur.score[w.p]=(cur.score[w.p]||0)+1}
+      else if(!arr.includes("")){cur.status="over";cur.winner="D";cur.score.D=(cur.score.D||0)+1}
+      else cur.turn=other(sym);
+      return cur;
+    });
+  },
+  async rematch(){
+    await runTransaction(ref(db,"rooms/"+code),cur=>{
+      if(!cur)return cur;
+      if(cur.status!=="over")return;
+      cur.board="---------";cur.turn="X";cur.status="playing";cur.winner="";cur.round=(cur.round||1)+1;
+      return cur;
+    });
+  },
+  async leave(){
+    if(unsub){unsub();unsub=null}
+    if(!code)return;
+    const c=code,r=role;code=null;
+    await runTransaction(ref(db,"rooms/"+c),cur=>{
+      if(!cur)return cur;
+      if(r==="host"&&cur.status==="waiting")return null;
+      cur[r==="host"?"hostOn":"guestOn"]=false;
+      return cur;
+    });
+  }
+};
 </script>
 </body>
 </html>
